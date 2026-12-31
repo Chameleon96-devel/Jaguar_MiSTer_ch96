@@ -1,5 +1,4 @@
 set_global_assignment -name SYSTEMVERILOG_FILE Jaguar.sv
-set_global_assignment -name SDC_FILE           Jaguar.sdc
 
 set_global_assignment -name QIP_FILE           rtl/jaguar.qip
 
@@ -22,6 +21,10 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/cheatcodes.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/cd_stream.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/save_slot.sv
 
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/mem/ddram.sv
+if {![info exists ch96_project]} {
+    set_global_assignment -name SDC_FILE           Jaguar.sdc
+    set_global_assignment -name SYSTEMVERILOG_FILE rtl/mem/ddram.sv
+}
+# Also defines the dual-port byte RAM for Memory Track.
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/mem/sdram_dual.sv
 set_global_assignment -name VHDL_FILE          rtl/mem/bram.vhd

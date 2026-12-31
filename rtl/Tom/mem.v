@@ -791,7 +791,14 @@ assign mt5a1 = ~(q5c & notlastcycle);
 assign d5a = ~(mt5a0 & mt5a1);
 
 // MEM.NET (400) - mt5b0 : nd2
-assign mt5b0 = ~(q5a & slowrom);
+`ifdef MISTER_CHAMELEON96
+// Fast ROM normally skips q5b entirely. Enter the existing wait state
+// on a cache miss, without changing MEMCON's programmed wait counter.
+wire rom_now = (fastrom || turbo) && waitl;
+`else
+wire rom_now = fastrom || turbo;
+`endif
+assign mt5b0 = ~(q5a & ~rom_now);
 
 // MEM.NET (401) - mt5b1 : nd2
 assign mt5b1 = ~(q5b & notwaitdone);
@@ -803,7 +810,7 @@ assign d5b = ~(mt5b0 & mt5b1);
 assign slowrom = ~(fastrom || turbo); // turbo NOT_NETLIST
 
 // MEM.NET (405) - mt5c0 : nd2
-assign mt5c0 = ~(q5a & (fastrom || turbo)); // turbo NOT_NETLIST
+assign mt5c0 = ~(q5a & rom_now);
 
 // MEM.NET (406) - mt5c1 : nd2
 assign mt5c1 = ~(q5b & waitdone);

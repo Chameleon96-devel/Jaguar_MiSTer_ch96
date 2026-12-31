@@ -26,7 +26,11 @@
 
 module emu
 (
+`ifdef MISTER_CHAMELEON96
+	`include "template/sys/emu_ports.vh"
+`else
 	`include "sys/emu_ports.vh"
+`endif
 );
 ///////// Default values for ports not used in this core /////////
 
@@ -180,9 +184,11 @@ localparam CONF_STR = {
 	"P4O[55],Force Music CD,Off,On;",
 	"P4O[82],CD Timing,Accurate,Fast;",
 	"P4-;",
+	`ifndef MISTER_CHAMELEON96
 	`ifndef MISTER_DUAL_SDRAM
 	"P4O[36:34],FastRAM1,0,1,2,3,4,5,6,7;",
 	"P4O[39:37],FastRAM2,7,6,5,4,3,2,1,0;",
+	`endif
 	`endif
 	"-;",
 	"R0,Reset;",
@@ -440,7 +446,15 @@ wire code_download = ioctl_download & &ioctl_index;
 wire cdos_download = ioctl_download && cdos_index;
 wire nvme_download = ioctl_download && nvme_index;
 wire override;
+`ifdef MISTER_CHAMELEON96
+wire memory_online, cart_wait_n;
+wire rom_transfer = cart_download || os_download || cdos_download || nvme_download;
+// Only throttle file payloads, leaving OSD and block I/O available.
+assign ioctl_wait = HPS_BUS[35] && rom_transfer &&
+                    (!cart_wrack || ioctl_wr || loader_wr);
+`else
 assign ioctl_wait = suppress_legacy_bios_download ? 1'b0 : !cart_wrack;
+`endif
 wire  [7:0] cd_session_count;
 wire        cd_toc_wr;
 wire        cd_toc_done;
@@ -599,7 +613,12 @@ always @(posedge clk_sys) begin
 	end
 end
 
+`ifdef MISTER_CHAMELEON96
+wire reset = !memory_online | RESET | status[0] | buttons[1] | status[15] |
+             cd_stream_reset | gamedrive_reset_req;
+`else
 wire reset = RESET | status[0] | buttons[1] | status[15] | cd_stream_reset | gamedrive_reset_req;
+`endif
 
 // MemoryTrack restoration spans 256 HPS block transactions. Keep the Jaguar
 // stopped until the final sector is in local RAM so the BIOS/game cannot inspect
@@ -618,7 +637,9 @@ wire [3:0] dram_uw_n;
 wire [3:0] dram_lw_n;
 wire [63:0] dram_d;
 // wire ch1_ready;
-`ifdef MISTER_DUAL_SDRAM
+`ifdef MISTER_CHAMELEON96
+wire ch1_64 = 1;
+`elsif MISTER_DUAL_SDRAM
 wire ch1_64 = status[16];
 // wire hide_64 = 0;
 //`define FAST_SDRAM
@@ -771,7 +792,11 @@ jaguar #(.SYS_CLK_HZ(SYS_CLK_HZ)) jaguar_inst
 	.aud_16_l( aud_16_l ) ,		// output  [15:0] aud_16_l
 	.aud_16_r( aud_16_r ) ,		// output  [15:0] aud_16_r
 
+`ifdef MISTER_CHAMELEON96
+	.xwaitl( cart_wait_n ),
+`else
 	.xwaitl( 1'b1 ) ,
+`endif
 
 	.vid_ce( vid_ce ) ,
 
@@ -1002,6 +1027,11 @@ assign AUDIO_R = aud_16_r;
 // Legacy cart/loader DDRAM path. Streamed CD data bypasses DDRAM and drives
 // cart_q1 directly from cd_stream_q while a disc image is mounted.
 assign DDRAM_CLK = clk_sys;
+// Only the byte swap is shared with the legacy MiSTer DDR mirror.
+wire [15:0] loader_data_bs = {loader_data[7:0], loader_data[15:8]};
+`ifdef MISTER_CHAMELEON96
+assign DDRAM_BURSTCNT = 8'd1;
+`else
 wire [28:3] premixed_addr = loader_en ? boot_addr[28:3] : audbus_out[28:3];
 wire [28:3] boot_addr;
 assign boot_addr[28:20] = (os_index) ? 9'h1FF : (cdos_index) ? 9'h1FE : 9'h1FC; //nvme_index = default
@@ -1012,7 +1042,6 @@ assign boot_addr[19:3] = audbus_out[19:3];
 //
 // Needs this when loading the ROM on MiSTer, at least under Verilator simulation. ElectronAsh.
 //
-wire [15:0] loader_data_bs = {loader_data[7:0], loader_data[15:8]};
 wire [28:0] legacy_ddram_addr = {3'h1,~premixed_addr[28:23],premixed_addr[22:3]};
 wire        legacy_ddram_rd = (loader_en) ? 1'b0 : (!jagcd_on_cart_bus && aud_rd_trig);
 wire        legacy_ddram_we = (loader_en) ? loader_wr && (os_index || cdos_index || nvme_index): 1'b0;
@@ -1024,6 +1053,7 @@ assign DDRAM_RD = legacy_ddram_rd;
 assign DDRAM_WE = legacy_ddram_we;
 assign DDRAM_DIN = legacy_ddram_din;
 assign DDRAM_BE = legacy_ddram_be;
+`endif
 
 //wire cart_wrack = 1'b1;	// TESTING!!
 reg [15:0] loader_save;
@@ -1083,10 +1113,20 @@ jaguar_cd_stream cd_stream_inst
 );
 
 // 32-bit cart mode...
+`ifdef MISTER_CHAMELEON96
+// Butch sees the streaming ring only. Unmounted media cannot read
+// unrelated DDR locations through the old DE10-Nano audio address.
+assign cart_q1 = jagcd_on_cart_bus ? cd_stream_q : 64'd0;
+`else
 assign cart_q1 = jagcd_on_cart_bus ? cd_stream_q : {DDRAM_DOUT[31:00],DDRAM_DOUT[63:32]};
+`endif
 
 wire [3:0] dram_oe = (~dram_cas_n) ? ~dram_oe_n[3:0] : 4'b0000;
+`ifdef MISTER_CHAMELEON96
+wire ram_rdy;
+`else
 wire ram_rdy = ~ch1_64 || ~ch1_req || use_fastram;// && (ch1_ready);	// Latency kludge.
+`endif
 wire d3a;
 wire d3b;
 
@@ -1496,6 +1536,53 @@ wire        cart_ch2_req = (loader_en) ? loader_wr & (cart_index || os_index || 
 wire        cart_ch2_rnw = (loader_en) ? !loader_wr & (cart_index || os_index || cdos_index || nvme_index) : !(memtrack_wrram || gd_wr_go);
 wire  [1:0] cart_ch2_be = (loader_en) ? 2'b11 : gd_wr_go ? gd_wr_word_be : abus_out[1] ? ch1_be[1:0] : ch1_be[3:2];
 wire        sdram_ch2_ready;
+`ifdef MISTER_CHAMELEON96
+assign SDRAM_DQ = 'Z;
+assign {SDRAM_CLK,SDRAM_CKE,SDRAM_A,SDRAM_BA} = '0;
+assign {SDRAM_DQML,SDRAM_DQMH,SDRAM_nCS,SDRAM_nCAS,SDRAM_nRAS,SDRAM_nWE} = '1;
+assign ch1_dout2 = 0;
+assign sdram_ch2_ready = !sdram_ch2_busy;
+
+// The original bank map uses a separate select for the BIOS area.
+// Bound file writes to their slots so oversized files cannot wrap.
+wire in_slot = os_index ? loader_addr < 32'h20000 :
+               cdos_index ? loader_addr < 32'h40000 :
+               nvme_index ? loader_addr < 32'h20000 : loader_addr < 32'h1000000;
+wire cart_request = cart_ch2_req && (loader_en ? in_slot : xresetl);
+assign cart_wait_n = !(sdram_ch2_busy || cart_request || gd_cart_wr_trig ||
+                       |gd_wr_pend || gd_wr_sent);
+
+wire clk_ps, clk_cap, ps_locked, phase_en, updn, phase_done, calibrated;
+wire [4:0] cntsel;
+ch96_psram_pll pll_psram (
+	.refclk(CLK_50M), .clk(clk_ps), .locked(ps_locked), .*
+);
+assign PSRAM_SCLK = clk_ps;
+assign PSRAM2_SCLK = clk_ps;
+
+wire ps_req, ps_ack, ps_write, ps_line;
+wire [23:1] ps_addr;
+wire [1:0] ps_be;
+wire [63:0] ps_wdata, ps_reply;
+jag_psram phy (
+	.clk(clk_ps), .scanclk(CLK_50M), .pll_locked(ps_locked && pll_locked),
+	.req(ps_req), .ack(ps_ack), .write(ps_write), .line_write(ps_line),
+	.addr(ps_addr), .be(ps_be), .wdata(ps_wdata), .reply(ps_reply), .*
+);
+
+jag_memory memory (
+	.clk(clk_sys), .online(memory_online),
+	.ram_req((ch1_req || ch1_reqw) && xresetl),
+	.cas_n(dram_cas_n), .ras_n(dram_ras_n), .ram_addr({ras_latch,dram_a[7:0]}),
+	.ram_din(ch1_din), .ram_we(ch1_be), .ram_q(ch1_dout),
+	.cart_req(cart_request), .cart_read(cart_ch2_rnw), .cart_ext(cart_ch2_addr_ext),
+	.loading(loader_en), .cart_addr(cart_ch2_addr), .pages(addr_ch3),
+	.cart_din(cart_ch2_din), .cart_be(cart_ch2_be),
+	.cart_q(cart_qsc), .cart_busy(sdram_ch2_busy),
+	.req(ps_req), .ack(ps_ack), .write(ps_write), .line_write(ps_line),
+	.addr(ps_addr), .be(ps_be), .wdata(ps_wdata), .reply(ps_reply), .*
+);
+`else
 sdram sdram
 (
 	.init               (~pll_locked || (~old_ramreset && status[15])),
@@ -1600,6 +1687,8 @@ sdram sdram2
 
 	.self_refresh       (loader_en || !sdram_xresetlp)
 );
+`endif
+
 `endif
 
 reg old_ras_n;
