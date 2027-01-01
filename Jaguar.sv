@@ -61,7 +61,9 @@ wire save_busy;
 wire save_pending;
 assign LED_USER = ioctl_download | save_busy | save_pending | gamedrive_led;
 
+`ifndef MISTER_CHAMELEON96
 `define FAST_CLOCK
+`endif
 `include "rtl/defines.vh"
 
 wire clk_106m, clk_26m, clk_53m;
@@ -77,7 +79,11 @@ pll pll
 	.locked(pll_locked)
 );
 
-`ifdef FAST_CLOCK
+`ifdef MISTER_CHAMELEON96
+// TOM and Jerry alternate xvclk and tlw at twice the Jaguar frequency.
+wire clk_sys = clk_53m;
+localparam SYS_CLK_HZ = 53181818;
+`elsif FAST_CLOCK
 wire clk_sys = clk_106m;
 localparam SYS_CLK_HZ = 106363636;
 `else
@@ -85,7 +91,11 @@ wire clk_sys = clk_53m;
 localparam SYS_CLK_HZ = 53181818;
 `endif
 
+`ifdef MISTER_CHAMELEON96
+wire clk_ram = clk_sys;
+`else
 wire clk_ram = clk_106m;
+`endif
 
 wire [2:0] scan_fx = status[97:95];
 wire [2:0] scanlines = scan_fx ? (scan_fx - 3'd1) : 3'd0;
@@ -325,7 +335,7 @@ wire [15:0] memtrack_hps_addr;
 wire [15:0] memtrack_hps_q16;
 wire [31:0] memtrack_fastcache_q;
 
-hps_io #(.CONF_STR(CONF_STR), .PS2DIV(1000), .WIDE(1), .VDNUM(5)) hps_io
+hps_io #(.CONF_STR(CONF_STR), .PS2DIV(SYS_CLK_HZ / 106363), .WIDE(1), .VDNUM(5)) hps_io
 (
 	.clk_sys(clk_sys),
 	.HPS_BUS(HPS_BUS),
@@ -739,6 +749,9 @@ end
 
 jaguar #(.SYS_CLK_HZ(SYS_CLK_HZ)) jaguar_inst
 (
+`ifdef MISTER_CHAMELEON96
+	.cpu_mclk(clk_106m),
+`endif
 	.xresetl_in( xresetl ) ,	// input  xresetl
 	.cold_reset( ioctl_download ), // power cycle
 	.sys_clk( clk_sys ) ,		// input  clk_sys
@@ -922,11 +935,11 @@ always @(posedge clk_sys) begin
 
   status19_old <= status[22];
 
-  p1p2pulse <= p1p2pulse + 26'h1;
+  p1p2pulse <= p1p2pulse + (SYS_CLK_HZ == 53181818 ? 26'd2 : 26'd1);
 
   if (~status19_old && status[22]) begin
 	p1p2pause_active <= 1;
-	p1p2pulse <= 1;
+	p1p2pulse <= (SYS_CLK_HZ == 53181818 ? 26'd2 : 26'd1);
   end
 
 
@@ -937,7 +950,17 @@ always @(posedge clk_sys) begin
 
 end
 
+`ifdef MISTER_CHAMELEON96
+// Both outputs share the PLL and have zero phase offset. Sample the
+// pixel on the second 106 MHz edge, aligned with the 53 MHz edge.
+assign CLK_VIDEO = clk_106m;
+reg ce_half = 0;
+always @(posedge CLK_VIDEO) ce_half <= vid_ce;
+wire mixer_ce = vid_ce && ce_half;
+`else
 assign CLK_VIDEO = clk_sys;
+wire mixer_ce = vid_ce;
+`endif
 
 wire [7:0] mix_video_r;
 wire [7:0] mix_video_g;
@@ -968,7 +991,7 @@ numstick numstick_inst
 video_mixer #(.LINE_LENGTH(800), .HALF_DEPTH(0), .GAMMA(1)) video_mixer
 (
 	.CLK_VIDEO(CLK_VIDEO),      // input clk_sys
-	.ce_pix( vid_ce ),          // input ce_pix
+	.ce_pix( mixer_ce ),        // input ce_pix
 
 	.HDMI_FREEZE(HDMI_FREEZE),
 	.freeze_sync(),

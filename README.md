@@ -1,5 +1,7 @@
 # Jaguar_MiSTer
 
+> **Chameleon96** — See [setup, memory map and build instructions](CH96.md). The SDRAM requirements below apply to the DE10-Nano.
+
 Atari Jaguar FPGA core, written by Torlus.
 
 Initial attempt to port to MiSTer by ElectronAsh and Kitrinx.

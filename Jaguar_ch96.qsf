@@ -61,6 +61,8 @@ set_global_assignment -name SDC_FILE template/Template_ch96.sdc
 source template/sys/pins_ch96.tcl
 source template/sys/hps_ch96.tcl
 set_global_assignment -name VERILOG_MACRO "MISTER_CHAMELEON96=1"
+# Use the rising-edge latch models in every compilation unit.
+set_global_assignment -name VERILOG_MACRO "FAST_CLOCK=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_SMALL_VBUF=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_DISABLE_YC=1"
 source files_ch96.qip

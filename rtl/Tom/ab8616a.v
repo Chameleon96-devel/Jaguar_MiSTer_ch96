@@ -96,7 +96,11 @@ assign z_in_r = z_in;
 		altsyncram_component.numwords_a = 512,
 		altsyncram_component.operation_mode = "SINGLE_PORT",
 		altsyncram_component.outdata_aclr_a = "NONE",
+`ifdef MISTER_CHAMELEON96
+		altsyncram_component.outdata_reg_a = "UNREGISTERED",
+`else
 		altsyncram_component.outdata_reg_a = "CLOCK0",
+`endif
 		altsyncram_component.power_up_uninitialized = "FALSE",
 		altsyncram_component.read_during_write_mode_port_a = "NEW_DATA_NO_NBE_READ",
 		altsyncram_component.widthad_a = 9,

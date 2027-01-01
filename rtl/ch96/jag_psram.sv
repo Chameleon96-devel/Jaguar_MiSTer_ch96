@@ -1,4 +1,4 @@
-// Fixed 125 MHz QPI clock independent from the 3DO clocks.
+// Fixed 125 MHz QPI clock independent of the Jaguar clocks.
 // VCO = 50 MHz x 20. C0 and C1 divide by 8. C1 starts 1.25 ns late.
 module ch96_psram_pll (
     input refclk, phase_en, updn,

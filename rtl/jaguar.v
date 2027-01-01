@@ -5,6 +5,9 @@ module jaguar #(
 	input               cold_reset,
 
 	input               sys_clk,
+`ifdef MISTER_CHAMELEON96
+	input               cpu_mclk,
+`endif
 
 	output      [9:0]   dram_a,
 	output              dram_ras_n,
@@ -196,19 +199,31 @@ reg rst_req = 1'b1;                 // a reset was asked for since the last rele
 reg rst_tlw = 1'b0;                 // a tlw has passed in this reset
 
 reg ce_26_6_p0 = 0;
+`ifdef MISTER_CHAMELEON96
+wire ce_26_6_p1 = ce_26_6_p0;
+wire ce_26_6_p2 = 1'b0;
+`else
 reg ce_26_6_p1 = 0;
 reg ce_26_6_p2 = 0;
+`endif
 reg ce_26_6_p3 = 1;
 wire [2:0] pix_ce_div;
 reg [2:0] pix_ce_div_reg = 0;
 wire pix_pp = ~|pix_ce_div_reg;
 
 always @(posedge sys_clk) begin
+`ifdef MISTER_CHAMELEON96
+	// Two ticks per Jaguar cycle. Release reset after the xvclk edge
+	// so that the first active phase is still tlw.
+	ce_26_6_p0 <= ce_26_6_p3;
+	ce_26_6_p3 <= ce_26_6_p0;
+`else
 	clkdiv <= clkdiv + 2'd1;
 	ce_26_6_p0 <= &clkdiv[1:0];
 	ce_26_6_p1 <= ce_26_6_p0;
 	ce_26_6_p2 <= ce_26_6_p1;
 	ce_26_6_p3 <= ce_26_6_p2;
+`endif
 
 	if (xvclk) begin
 		if (pix_pp) begin
@@ -1657,7 +1672,12 @@ assign m68k_clk = fx68k_clk;
 `ifdef ACCURATE_CPU
 m68kcpu m68k_inst
 (
+`ifdef MISTER_CHAMELEON96
+	// Nuked 68k needs four MCLK ticks per half of the 13.3 MHz clock.
+	.MCLK         (cpu_mclk),
+`else
 	.MCLK         (sys_clk),
+`endif
 	.CLK          (fx68k_clk),
 	.VPA          (fx68k_vpa_n),
 	.BR           (fx68k_br_n),
@@ -1781,7 +1801,7 @@ flipflop i2s_ws_ff
 	.q       (qws)
 );
 
-tda1545a tda1545a_inst
+tda1545a #(.SYS_CLK_HZ(SYS_CLK_HZ)) tda1545a_inst
 (
 	.sys_clk       (sys_clk),
 	.reset_n       (xresetl),

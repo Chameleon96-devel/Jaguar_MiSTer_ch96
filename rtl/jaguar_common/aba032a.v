@@ -30,7 +30,11 @@ assign z_in_r[31:0] = z_in[31:0];
 
 	// assign z_oe = r_z_oe_dly;
 	// assign z_out_r = r_z_out_r;
+`ifdef MISTER_CHAMELEON96
+	assign z_out_r = r_z_out_r;
+`else
 	assign z_out_r = r_z_out_r_dly;
+`endif
 	assign z_oe = r_z_oe;
 
 	always @(posedge sys_clk)
@@ -97,8 +101,13 @@ assign z_in_r[31:0] = z_in[31:0];
 		altsyncram_component.operation_mode = "BIDIR_DUAL_PORT",
 		altsyncram_component.outdata_aclr_a = "NONE",
 		altsyncram_component.outdata_aclr_b = "NONE",
+`ifdef MISTER_CHAMELEON96
+		altsyncram_component.outdata_reg_a = "UNREGISTERED",
+		altsyncram_component.outdata_reg_b = "UNREGISTERED",
+`else
 		altsyncram_component.outdata_reg_a = "CLOCK0",
 		altsyncram_component.outdata_reg_b = "CLOCK0",
+`endif
 		altsyncram_component.power_up_uninitialized = "FALSE",
 		altsyncram_component.read_during_write_mode_mixed_ports = "DONT_CARE",
 		altsyncram_component.widthad_a = 10,
