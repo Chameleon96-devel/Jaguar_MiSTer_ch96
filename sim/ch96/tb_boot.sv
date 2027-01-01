@@ -18,8 +18,13 @@ module dpram #(parameter addr_width=8, data_width=8)
 endmodule
 module tb_boot;
     reg clk=0, cpu_mclk=0;
-    always #4.701 cpu_mclk=!cpu_mclk;
-    initial begin #4.701 clk=1; forever #9.402 clk=!clk; end
+    always #6.268 cpu_mclk=!cpu_mclk;
+    initial begin
+        #6.268;
+        if($test$plusargs("late")) #18.804;
+        clk=1;
+        forever #9.402 clk=!clk;
+    end
     wire fast_rom=$test$plusargs("fast");
     wire online;
     wire [23:0] abus,pages;
@@ -80,7 +85,15 @@ module tb_boot;
                 2: if(ram_addr!='h1020 || ram_we!='hc0 || ram_din[63:48]!='h1234) $fatal(1,"RAM copy");
                 3: begin
                     if(ram_addr!='h1040 || ram_we!='hc0 || ram_din[63:48]!='h5ac3) $fatal(1,"cart copy");
-                    $display("PASS 68000 reset, MEMCON, RAM and cartridge, Fast ROM=%b",fast_rom);
+                end
+                4: if(ram_addr!='h1060 || ram_we!='hc0 || ram_din[63:48]!=0) $fatal(1,"long high");
+                5: if(ram_addr!='h1060 || ram_we!='h30 || ram_din[47:32]!=4) $fatal(1,"DBRA or long low %h",ram_din);
+                6: if(ram_addr!='h1060 || ram_we!='h40 || ram_din[55:48]!='h56) $fatal(1,"byte");
+                7,8: if(ram_addr!='h1060 || ram_we!=0) $fatal(1,"long read");
+                9: if(ram_addr!='h1080 || ram_we!='hc0 || ram_din[63:48]!='h0056) $fatal(1,"long copy high");
+                10: begin
+                    if(ram_addr!='h1080 || ram_we!='h30 || ram_din[47:32]!=4) $fatal(1,"long copy low");
+                    $display("PASS 68000 reset, MEMCON, cartridge, DBRA and RAM lanes, Fast ROM=%b late=%0d",fast_rom,$test$plusargs("late"));
                     $finish;
                 end
             endcase
@@ -100,13 +113,19 @@ module tb_boot;
                     // Copy the word at cartridge address $800420 to $8200.
                     24'hfe0120:reply<=64'h00008100_30390080;
                     24'hfe0128:reply<=64'h042033c0_00008200;
-                    24'hfe0130:reply<=64'h60fe4e71_4e714e71;
+                    // MOVEQ #3,D1 / MOVEQ #0,D2 / ADDQ.L #1,D2 / DBRA D1,loop
+                    24'hfe0130:reply<=64'h72037400_528251c9;
+                    // Store D2 as a long, replace one byte, copy via D3.
+                    24'hfe0138:reply<=64'hfffc23c2_00008300;
+                    24'hfe0140:reply<=64'h13fc0056_00008301;
+                    24'hfe0148:reply<=64'h26390000_830023c3;
+                    24'hfe0150:reply<=64'h00008400_60fe4e71;
                     24'h000420:reply<=64'h5ac30000_00000000;
                     default:reply<=0;
                 endcase
                 ack<=req; delay_count<=0;
             end else delay_count<=delay_count-1;
         end
-        if(cycles>20000)$fatal(1,"timeout %h %b %b",cpu_addr,jag.fx68k_rst,jag.fx68k_clk);
+        if(cycles>30000)$fatal(1,"timeout %h %b %b",cpu_addr,jag.fx68k_rst,jag.fx68k_clk);
     end
 endmodule

@@ -21,14 +21,23 @@ module  pll_0002(
 );
 
 	altera_pll #(
+`ifdef MISTER_CHAMELEON96
+		// 4:3:2 ratio for video, Nuked MCLK and the Jaguar system bus.
+		.fractional_vco_multiplier("true"),
+`else
 		.fractional_vco_multiplier("false"),
+`endif
 		.reference_clock_frequency("50.0 MHz"),
 		.operation_mode("direct"),
 		.number_of_clocks(3),
 		.output_clock_frequency0("106.363636 MHz"),
 		.phase_shift0("0 ps"),
 		.duty_cycle0(50),
+`ifdef MISTER_CHAMELEON96
+		.output_clock_frequency1("79.772727 MHz"),
+`else
 		.output_clock_frequency1("26.590909 MHz"),
+`endif
 		.phase_shift1("0 ps"),
 		.duty_cycle1(50),
 		.output_clock_frequency2("53.181818 MHz"),

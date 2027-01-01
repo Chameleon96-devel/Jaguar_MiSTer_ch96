@@ -12,3 +12,5 @@ verilator --binary --timing --output-split 0 -j 2 -MAKEFLAGS "VM_PARALLEL_BUILDS
 cd rtl/nuked-68k
 "$work/Vtb_boot"
 "$work/Vtb_boot" +fast
+"$work/Vtb_boot" +late
+"$work/Vtb_boot" +late +fast

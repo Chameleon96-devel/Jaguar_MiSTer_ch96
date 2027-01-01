@@ -66,7 +66,7 @@ assign LED_USER = ioctl_download | save_busy | save_pending | gamedrive_led;
 `endif
 `include "rtl/defines.vh"
 
-wire clk_106m, clk_26m, clk_53m;
+wire clk_106m, clk_aux, clk_53m;
 
 wire pll_locked;
 pll pll
@@ -74,7 +74,7 @@ pll pll
 	.refclk(CLK_50M),
 	.rst(0),
 	.outclk_0(clk_106m),
-	.outclk_1(clk_26m),
+	.outclk_1(clk_aux),
 	.outclk_2(clk_53m),
 	.locked(pll_locked)
 );
@@ -750,7 +750,7 @@ end
 jaguar #(.SYS_CLK_HZ(SYS_CLK_HZ)) jaguar_inst
 (
 `ifdef MISTER_CHAMELEON96
-	.cpu_mclk(clk_106m),
+	.cpu_mclk(clk_aux),
 `endif
 	.xresetl_in( xresetl ) ,	// input  xresetl
 	.cold_reset( ioctl_download ), // power cycle

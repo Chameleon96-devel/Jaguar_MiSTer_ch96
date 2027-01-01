@@ -1,5 +1,5 @@
 // The two clocks are related, zero-phase PLL outputs. Keep the 68000's
-// level-sensitive model on 106 MHz. Capture its bus as a unit at 53 MHz
+// level-sensitive model on 79.77 MHz. Capture its bus as a unit at 53 MHz
 // before the address decoder, TOM arbitration and cheat comparisons.
 module jag_cpu_bus(
     input sys_clk, MCLK, CLK, VPA, BR, BGACK, DTACK, BERR, RESET_i, HALT_i,
