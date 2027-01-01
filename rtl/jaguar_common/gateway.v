@@ -463,7 +463,15 @@ assign width_out[3:0] = widt[3:0];
 assign width_oe = tri_en;
 
 // GATEWAY.NET (211) - pdatstrb : an2u
-assign pdatstrb = pdatld & clk_2;
+// On the two-phase Chameleon96 clock, TOM's read data is registered
+// on clk_2. Capture it on clk_0, with xld_ready and the high phrase
+// word. The outgoing store path must still sample the GPU on clk_2.
+`ifdef MISTER_CHAMELEON96
+wire read_phase = (JERRY == 0) ? clk_0 : clk_2;
+`else
+wire read_phase = clk_2;
+`endif
+assign pdatstrb = pdatld & read_phase;
 
 // GATEWAY.NET (212) - prog_data : ldp1q
 `ifdef FAST_CLOCK
@@ -495,7 +503,7 @@ end
 assign lodwr = external & progserv_n & gpu_memw;
 
 // GATEWAY.NET (221) - lodstrbt : oan1
-assign lodstrbt = (lodwr | ddatld) & clk_2;
+assign lodstrbt = (lodwr & clk_2) | (ddatld & read_phase);
 
 // GATEWAY.NET (222) - lodstrb : nivu
 assign lodstrb = lodstrbt;

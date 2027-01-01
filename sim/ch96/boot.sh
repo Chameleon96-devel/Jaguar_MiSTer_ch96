@@ -18,3 +18,7 @@ cd rtl/nuked-68k
 "$work/Vtb_boot" +blit +late
 "$work/Vtb_boot" +blit +cold
 "$work/Vtb_boot" +blit +cold +late
+"$work/Vtb_boot" +gpu
+"$work/Vtb_boot" +gpu +late
+"$work/Vtb_boot" +gpu +external
+"$work/Vtb_boot" +gpu +external +late
