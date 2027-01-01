@@ -60,6 +60,8 @@ module tb_boot;
         .abus_out(abus),.os_rom_ce_n(os_n),.os_rom_q(os_rom_q),
         .cart_ce_n(cart_n),.cart_q(cart_data),.addr_ch3(pages),
         .xwaitl(!(cart_busy||cart_req)),.audwaitl(1'b1),.ddreq(1'b1),
+        .i2s_wired_override(1'b0),.i2s_wired_i2srxd(1'b0),
+        .i2s_wired_sck(1'b0),.i2s_wired_ws(1'b0),
         .comlynx_rx(1'b1),.ntsc(1'b1),.gamedrive_uart_rxd(1'b1),
         .m68k_addr(cpu_addr),.m68k_clk(cpu_phase),.m68k_bus_do(cpu_bus),.m68k_di(cpu_di));
     wire req,write,line_write;
