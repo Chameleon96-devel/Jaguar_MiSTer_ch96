@@ -125,7 +125,14 @@ begin
 end
 
 // GPU_CPU.NET (86) - lodld : an3h
+`ifdef MISTER_CHAMELEON96
+// TOM's registered data bus updates on clk_2 in the two-phase port.
+// Sample the first halfword on the following clk_0, while the old
+// address is still valid. Jerry uses a separate bus and keeps clk_2.
+assign lodld = iowrite & ((JERRY == 0) ? clk_0 : clk_2) & io_addr_n_1;
+`else
 assign lodld = iowrite & clk_2 & io_addr_n_1;
+`endif
 
 // GPU_CPU.NET (87) - lodata : ldp1q
 `ifdef FAST_CLOCK

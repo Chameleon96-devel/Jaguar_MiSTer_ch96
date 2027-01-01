@@ -74,11 +74,70 @@ module tb_boot;
         .be(),.DDRAM_ADDR(),.DDRAM_DIN(),.DDRAM_BE(),.DDRAM_RD(),.DDRAM_WE(),.*);
     integer delay_count=0,cycles=0;
     integer transfers=0;
+    // Independent 68000 program. Copy four phrases into GPU local RAM
+    // with TOM's blitter, then read them back through the CPU bus.
+    wire blit=$test$plusargs("blit");
+    bit cold=$test$plusargs("cold");
+    reg [15:0] code[0:255];
+    integer pos=0;
+    task automatic emit(input [15:0] word_in);
+        code[pos]=word_in;
+        pos=pos+1;
+    endtask
+    task automatic move_long(input [31:0] dest,value);
+        emit(16'h23fc); // MOVE.L #value,dest
+        emit(value[31:16]); emit(value[15:0]);
+        emit(dest[31:16]); emit(dest[15:0]);
+    endtask
+    function automatic [31:0] pattern(input integer i);
+        pattern=32'h11112222+i*32'h01010101;
+    endfunction
+    initial begin
+        emit(16'h33fc); emit(16'h1861); emit(16'h00f0); emit(0); // MEMCON1
+        emit(16'h33fc); emit(16'h35cc); emit(16'h00f0); emit(2); // MEMCON2
+        move_long('hf0210c,'h70007); // big-endian GPU I/O
+        if (!cold)
+            for (integer i=0;i<8;i=i+1) move_long('h8520+4*i,pattern(i));
+        move_long('hf02204,'h4020); // A1 and A2, 16-bit pixels in phrase mode
+        move_long('hf02228,'h4020);
+        move_long('hf02200,'hf03000); // A1 destination
+        move_long('hf0220c,0);
+        move_long('hf02224,'h8520); // A2 source
+        move_long('hf02230,0);
+        move_long('hf0223c,'h10010); // one row of 16 words
+        move_long('hf02238,'h01800001); // copy source
+        emit(16'h207c); emit(16'h00f0); emit(16'h2238); // MOVEA.L #B_CMD,A0
+        emit(16'h2010); emit(16'he248); emit(16'h64fa); // poll idle bit
+        for (integer i=0;i<8;i=i+1) begin
+            emit(16'h23f9); // MOVE.L GPU local memory to main RAM
+            emit(16'h00f0); emit(16'h3000+4*i[15:0]);
+            emit(0); emit(16'h8800+4*i[15:0]);
+        end
+        emit(16'h60fe); emit(16'h4e71);
+    end
+    wire [7:0] word_index={addr[8:3],2'b00};
+    wire [31:0] expected=pattern(transfers/2);
+    integer fills=0,source_writes=0;
     always @(posedge clk) begin
         cycles<=cycles+1;
         old_cas<=cas_n;old_ras<=ras_n;old_rd<=read_req;old_abus<=abus;
         if(old_ras && !ras_n)row<=ma;
-        if(ram_req) begin
+        if(ram_req && blit) begin
+            if (ram_addr[17:2]==16'h0429 && |ram_we)
+                source_writes<=source_writes+1;
+            if (ram_addr>='h1100 && |ram_we) begin
+                if (ram_addr!='h1100+transfers/4 || ram_we!=(8'hc0>>(2*(transfers%4))) ||
+                    ram_din[48-16*(transfers%4)+:16] !== (transfers[0]?expected[15:0]:expected[31:16]))
+                    $fatal(1,"blitter readback word %0d: data %h mask %h",transfers,ram_din,ram_we);
+                if (transfers==15) begin
+                    if (fills!=4 || source_writes!=(cold ? 0 : 16))
+                        $fatal(1,"source fills %d, writes %d",fills,source_writes);
+                    $display("PASS RAM to GPU blit, all 16 words, cold=%b late=%0d",cold,$test$plusargs("late"));
+                    $finish;
+                end
+                transfers<=transfers+1;
+            end
+        end else if(ram_req) begin
             case(transfers)
                 0: if(ram_addr!='h1000 || ram_we!='hc0 || ram_din[63:48]!='h1234) $fatal(1,"initial store");
                 1: if(ram_addr!='h1000 || ram_we!=0) $fatal(1,"RAM read");
@@ -102,8 +161,13 @@ module tb_boot;
         if(req!=ack) begin
             if(delay_count==0) delay_count<=19+(cycles%33);
             else if(delay_count==1)begin
-                case({addr[23:3],3'b0})
-                    24'hfe0000:reply<=64'h001ff000_00e00100; // SP, PC
+                if (blit && addr[23:9]==15'h7f01)
+                    reply<={code[word_index],code[word_index+1],code[word_index+2],code[word_index+3]};
+                else if (blit && addr[23:5]=='h40429) begin // PSRAM 808520..80853f
+                    fills<=fills+1;
+                    reply<=cold ? {pattern(2*addr[4:3]),pattern(2*addr[4:3]+1)} : 64'd0;
+                end else case({addr[23:3],3'b0})
+                    24'hfe0000:reply<=blit ? 64'h001ff000_00e00200 : 64'h001ff000_00e00100; // SP, PC
                     // MOVE.W #mode, MEMCON1 and MOVE.W #$100c, MEMCON2
                     24'hfe0100:reply<=fast_rom ? 64'h33fc0081_00f00000 : 64'h33fc0001_00f00000;
                     24'hfe0108:reply<=64'h33fc100c_00f00002;
