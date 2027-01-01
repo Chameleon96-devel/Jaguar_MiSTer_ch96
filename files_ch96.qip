@@ -5,6 +5,7 @@ set_global_assignment -name QIP_FILE template/sys/psram/psram.qip
 set_global_assignment -name QIP_FILE template/sys/psram/psram_pair.qip
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/ch96/jag_psram.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/ch96/jag_memory.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/ch96/jag_cpu_bus.sv
 source template/sys/psram/psram_place.tcl
 set ps_path "sys_top:sys_top|emu:emu|jag_psram:phy|psram_pair:pair"
 psram_place "${ps_path}|psram:psram1" "${ps_path}|psram:psram2"

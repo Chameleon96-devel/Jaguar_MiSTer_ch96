@@ -1670,12 +1670,14 @@ assign m68k_clk = fx68k_clk;
 
 `define ACCURATE_CPU
 `ifdef ACCURATE_CPU
-m68kcpu m68k_inst
-(
 `ifdef MISTER_CHAMELEON96
-	// Nuked 68k needs four MCLK ticks per half of the 13.3 MHz clock.
+jag_cpu_bus m68k_inst
+(
+	.sys_clk      (sys_clk),
 	.MCLK         (cpu_mclk),
 `else
+m68kcpu m68k_inst
+(
 	.MCLK         (sys_clk),
 `endif
 	.CLK          (fx68k_clk),

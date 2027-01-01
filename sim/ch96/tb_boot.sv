@@ -24,7 +24,13 @@ module tb_boot;
     wire online;
     wire [23:0] abus,pages;
     wire [22:0] cpu_addr;
-    wire [15:0] cpu_di;
+    wire [15:0] cpu_bus,genie;
+    wire cpu_phase;
+    reg [15:0] cpu_di;
+    CODES #(.ADDR_WIDTH(24),.DATA_WIDTH(16),.BIG_ENDIAN(1)) cheats(
+        .clk(clk),.reset(!online),.enable(1'b1),.code(129'b0),
+        .addr_in({cpu_addr,1'b0}),.data_in(cpu_bus),.data_out(genie));
+    always @(posedge clk) if(cpu_phase) cpu_di<=genie;
     wire [63:0] ram_din, ram_q;
     wire [9:0] ma;
     wire [3:0] uw,lw,oe;
@@ -50,7 +56,7 @@ module tb_boot;
         .cart_ce_n(cart_n),.cart_q(cart_data),.addr_ch3(pages),
         .xwaitl(!(cart_busy||cart_req)),.audwaitl(1'b1),.ddreq(1'b1),
         .comlynx_rx(1'b1),.ntsc(1'b1),.gamedrive_uart_rxd(1'b1),
-        .m68k_addr(cpu_addr),.m68k_bus_do(cpu_di),.m68k_di(cpu_di));
+        .m68k_addr(cpu_addr),.m68k_clk(cpu_phase),.m68k_bus_do(cpu_bus),.m68k_di(cpu_di));
     wire req,write,line_write;
     wire [23:1] addr;
     wire [63:0] wdata;
